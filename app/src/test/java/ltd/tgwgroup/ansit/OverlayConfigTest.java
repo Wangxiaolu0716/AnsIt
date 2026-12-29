@@ -87,4 +87,24 @@ public class OverlayConfigTest {
         assertThrows(IllegalArgumentException.class, () -> OverlayConfig.read(file));
         assertThrows(Exception.class, () -> OverlayConfig.fromJson(new JSONObject("{}")));
     }
+    @Test public void fontScaleAndLockSurviveTransformsAndRoundTrip() throws Exception {
+        OverlayConfig c = OverlayConfig.defaults().withFontScale(1.3f).withLocked(true);
+        OverlayConfig moved = c.move(.05f, -.05f), resized = c.resize(OverlayConfig.RIGHT, .04f, .02f), faded = c.withTransparency(.4f);
+        assertTrue(moved.locked); assertEquals(1.3f, moved.fontScale, EPS);
+        assertTrue(resized.locked); assertEquals(1.3f, resized.fontScale, EPS);
+        assertTrue(faded.locked); assertEquals(1.3f, faded.fontScale, EPS);
+        assertEquals(c, OverlayConfig.fromJson(new JSONObject(c.json().toString())));
+    }
+    @Test public void legacyOverlayFilesDefaultToUnlockedAndNormalFont() throws Exception {
+        JSONObject legacy = new JSONObject().put("left", .1).put("top", .2).put("width", .5).put("height", .3).put("transparency", .1);
+        OverlayConfig old = OverlayConfig.fromJson(legacy);
+        assertFalse(old.locked); assertEquals(1f, old.fontScale, EPS);
+        assertEquals(1f, old.json().getDouble("fontScale"), EPS);
+        assertFalse(old.json().getBoolean("locked"));
+    }
+    @Test public void fontScaleIsClampedAndRejectsNonFiniteValues() {
+        assertEquals(OverlayConfig.MIN_FONT_SCALE, OverlayConfig.defaults().withFontScale(.01f).fontScale, EPS);
+        assertEquals(OverlayConfig.MAX_FONT_SCALE, OverlayConfig.defaults().withFontScale(9f).fontScale, EPS);
+        assertThrows(IllegalArgumentException.class, () -> OverlayConfig.defaults().withFontScale(Float.NaN));
+    }
 }

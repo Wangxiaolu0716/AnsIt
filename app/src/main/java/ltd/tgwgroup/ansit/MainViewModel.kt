@@ -1,7 +1,12 @@
 package ltd.tgwgroup.ansit
 
 import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.net.Uri
 import android.os.SystemClock
+import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.File
@@ -45,6 +50,7 @@ internal data class MainState(
     val serviceCurrent: Boolean = false,
     val showGuide: Boolean = false,
     val error: String? = null,
+    val lastAnswer: String = "",
     val checkedAt: Long? = null,
     val overlay: OverlayConfig = OverlayConfig.defaults(),
     val overlayLoading: Boolean = true,
@@ -127,6 +133,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
                     triggerLoading = false, triggerDirty = trigger == null, triggerError = trigger == null,
                     triggerNote = if (trigger == null) "触发设置读取失败，请重新保存" else null)
             }
+            refreshLastAnswer()
         }
     }
 
@@ -267,6 +274,63 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
+    fun refreshLastAnswer() {
+        viewModelScope.launch {
+            val text = withContext(Dispatchers.IO) {
+                LastAnswer.read(File(getApplication<Application>().filesDir, LastAnswer.FILE_NAME))
+            }
+            mutable.update { if (it.lastAnswer == text) it else it.copy(lastAnswer = text) }
+        }
+    }
+
+    fun copyLastAnswer() {
+        val text = state.value.lastAnswer
+        if (text.isEmpty()) return
+        val app = getApplication<Application>()
+        val clipboard = app.getSystemService(ClipboardManager::class.java) ?: return
+        clipboard.setPrimaryClip(ClipData.newPlainText("AnsIt 答案", text))
+        notices.trySend(UiNotice("答案已复制到剪贴板"))
+    }
+
+    fun shareLastAnswer() {
+        val text = state.value.lastAnswer
+        if (text.isEmpty()) return
+        val app = getApplication<Application>()
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        try {
+            app.startActivity(Intent.createChooser(send, "分享答案").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) { }
+    }
+
+    /** Saves [config] and opens the touchable floating preview used to adjust the answer box. */
+    fun floatAdjust(config: OverlayConfig) {
+        if (state.value.overlaySaving) return
+        val app = getApplication<Application>()
+        if (!Settings.canDrawOverlays(app)) {
+            try {
+                app.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + app.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: Exception) { }
+            notices.trySend(UiNotice("请先允许 AnsIt 显示在其他应用上层，再进入悬浮调整"))
+            return
+        }
+        mutable.update { it.copy(overlaySaving = true) }
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    PrivateSettings.write(File(app.filesDir, OverlayConfig.FILE_NAME), config.json())
+                    if (state.value.service == RootServiceStarter.State.RUNNING) {
+                        try { RootServiceStarter.prepareAdjustment(apk) } catch (_: Exception) { }
+                    }
+                }
+                mutable.update { it.copy(overlay = config, showAdjustment = false) }
+                app.startForegroundService(Intent(app, AdjustOverlayService::class.java))
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { notices.trySend(UiNotice("未能启动悬浮调整，请重试")) }
+            finally { mutable.update { it.copy(overlaySaving = false) } }
+        }
+    }
+
     fun save() {
         if (state.value.saving || state.value.searchSaving) return
         val form = state.value.form
@@ -306,6 +370,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
     override fun onCleared() { validationCall?.cancel(); super.onCleared() }
 
     fun onForeground() {
+        refreshLastAnswer()
         // Every foreground entry verifies the live processes, including the first entry after an upgrade.
         // Coalesce an immediate return from the root authorization dialog with the check just completed.
         if (lastControlFinished >= 0 && SystemClock.elapsedRealtime() - lastControlFinished < 2000) return

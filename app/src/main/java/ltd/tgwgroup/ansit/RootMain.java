@@ -484,6 +484,7 @@ public final class RootMain {
                     if (active && generation.get() == request) {
                         conversation.append(base64, result);
                         show(result, bitmap.getWidth(), bitmap.getHeight());
+                        LastAnswer.write(new java.io.File(CONFIG_DIR, LastAnswer.FILE_NAME), result);
                         System.out.println("SHOWN " + request);
                     }
                 }

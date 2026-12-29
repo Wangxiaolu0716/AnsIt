@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -76,6 +77,21 @@ class MainScreenTest {
         compose.setContent { AnsItTheme { AnsItContent(status(true), onToggle = { actions++ }) } }
         compose.onNodeWithTag("service_control").performClick()
         compose.runOnIdle { assertEquals(1, actions) }
+    }
+
+    @Test fun lastAnswerCardOffersCopyAndShareOnlyWithAnAnswer() {
+        var copies = 0
+        var shares = 0
+        val state = mutableStateOf(status(true))
+        compose.setContent { AnsItTheme { AnsItContent(state.value,
+            onCopyLastAnswer = { copies++ }, onShareLastAnswer = { shares++ }) } }
+        assertEquals(0, compose.onAllNodesWithTag("copy_last_answer").fetchSemanticsNodes().size)
+        compose.runOnIdle { state.value = state.value.copy(lastAnswer = "17. 答：光合作用把光能转化为化学能。") }
+        compose.onNodeWithTag("last_answer_text").performScrollTo()
+            .assertTextEquals("17. 答：光合作用把光能转化为化学能。")
+        compose.onNodeWithTag("copy_last_answer").performScrollTo().performClick()
+        compose.onNodeWithTag("share_last_answer").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(1, copies); assertEquals(1, shares) }
     }
 
     private fun render(name: String, tag: String = "main_screen") {

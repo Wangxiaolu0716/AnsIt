@@ -94,6 +94,39 @@ class OverlayEditorTest {
             assertEquals(expected.surfaceContainer, actual.surfaceContainer)
         }
     }
+
+    @Test fun lockedLayoutIgnoresDrags() {
+        val initial = OverlayConfig.defaults().withLocked(true)
+        var saved: OverlayConfig? = null
+        compose.setContent { AnsItTheme { OverlayEditor(initial, onSave = { saved = it }, onCancel = {}) } }
+        compose.onNodeWithTag("frame_preview").performTouchInput {
+            swipe(Offset(width * .5f, height * .35f), Offset(width * .55f, height * .47f))
+        }
+        compose.onNodeWithTag("save_overlay").performClick()
+        compose.runOnIdle { assertEquals(initial, saved) }
+    }
+
+    @Test fun lockSwitchAndFontScaleSliderUpdateTheDraft() {
+        var saved: OverlayConfig? = null
+        compose.setContent { AnsItTheme { OverlayEditor(OverlayConfig.defaults(), onSave = { saved = it }, onCancel = {}) } }
+        compose.onNodeWithTag("font_scale_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(130f) }
+        compose.onNodeWithTag("lock_overlay").performClick()
+        compose.onNodeWithTag("save_overlay").performClick()
+        compose.runOnIdle {
+            assertEquals(1.3f, saved!!.fontScale, .0001f)
+            assertTrue(saved!!.locked)
+        }
+    }
+
+    @Test fun floatingAdjustReceivesTheCurrentDraft() {
+        var received: OverlayConfig? = null
+        compose.setContent { AnsItTheme { OverlayEditor(OverlayConfig.defaults(), onSave = {}, onCancel = {},
+            onFloatAdjust = { received = it }) } }
+        compose.onNodeWithTag("transparency_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(75f) }
+        compose.onNodeWithTag("float_adjust").performClick()
+        compose.runOnIdle { assertEquals(.75f, received!!.transparency, .0001f) }
+    }
+
     @Test
     @Config(qualifiers = "zh-rCN-w393dp-h900dp-night-xhdpi")
     fun darkThemeUsesTheSystemMonetPalette() {

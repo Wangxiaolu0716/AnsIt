@@ -75,6 +75,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -93,12 +94,14 @@ internal fun AnsItScreen(model: MainViewModel) {
         }
     }
     if (state.showAdjustment) {
-        OverlayEditor(state.overlay, state.overlaySaving, snackbar, model::saveOverlay, model::cancelAdjustment)
+        OverlayEditor(state.overlay, state.overlaySaving, snackbar, model::saveOverlay, model::cancelAdjustment,
+            onFloatAdjust = model::floatAdjust)
     } else {
         AnsItContent(state, snackbar, model::edit, model::save, model::toggle, model::check,
             model::showGuide, model::dismissGuide, model::restartSystemUi, model::showAdjustment,
             model::editSearch, model::saveSearch, model::cancelValidation, model::editTrigger, model::saveTrigger,
-            model::editTriggerSwap, model::editAnswerPrompt, model::saveAnswerPrompt)
+            model::editTriggerSwap, model::editAnswerPrompt, model::saveAnswerPrompt,
+            model::copyLastAnswer, model::shareLastAnswer)
     }
 }
 
@@ -123,6 +126,8 @@ internal fun AnsItContent(
     onTriggerSwap: (Boolean) -> Unit = {},
     onPromptEdit: (String) -> Unit = {},
     onPromptSave: () -> Unit = {},
+    onCopyLastAnswer: () -> Unit = {},
+    onShareLastAnswer: () -> Unit = {},
 ) {
     var confirmRestart by remember { mutableStateOf(false) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
@@ -172,6 +177,7 @@ internal fun AnsItContent(
                 ConfigurationCard(state, onEdit, onSave, onCancelValidation)
                 SearchConfigurationCard(state, onSearchEdit, onSearchSave, onCancelValidation)
                 AnswerPromptCard(state, onPromptEdit, onPromptSave)
+                LastAnswerCard(state, onCopyLastAnswer, onShareLastAnswer)
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("长按状态栏，连续答题", style = MaterialTheme.typography.titleMedium)
@@ -205,6 +211,26 @@ internal fun AnsItContent(
             confirmButton = { TextButton(onClick = { confirmRestart = false; onRestart() }) { Text("重启") } },
             dismissButton = { TextButton(onClick = { confirmRestart = false }) { Text("取消") } },
         )
+    }
+}
+
+@Composable
+private fun LastAnswerCard(state: MainState, onCopy: () -> Unit, onShare: () -> Unit) {
+    if (state.lastAnswer.isEmpty()) return
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("最近答案", style = MaterialTheme.typography.titleLarge)
+            Text("最近一次显示的答案，可复制后粘贴到作答区。",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(state.lastAnswer, style = MaterialTheme.typography.bodyMedium, maxLines = 6,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("last_answer_text"))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onShare, modifier = Modifier.testTag("share_last_answer")) { Text("分享") }
+                Spacer(Modifier.width(8.dp))
+                FilledTonalButton(onClick = onCopy, modifier = Modifier.testTag("copy_last_answer")) { Text("复制答案") }
+            }
+        }
     }
 }
 

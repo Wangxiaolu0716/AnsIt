@@ -1,8 +1,13 @@
 package ltd.tgwgroup.ansit;
 
+import android.app.Application;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -45,6 +50,35 @@ public class UriTriggerActivityTest {
             controller.create();
             assertTrue(controller.get().isFinishing());
         }
+    }
+
+    @Test public void copyLinkCopiesTheLastAnswerToTheClipboard() throws Exception {
+        Application app = RuntimeEnvironment.getApplication();
+        File file = new File(app.getFilesDir(), LastAnswer.FILE_NAME);
+        file.getParentFile().mkdirs();
+        Files.write(file.toPath(), "17. 答：光合作用把光能转化为化学能。".getBytes(StandardCharsets.UTF_8));
+        try (var controller = Robolectric.buildActivity(UriTriggerActivity.class, link("ansit://copy"))) {
+            controller.create();
+            assertTrue(controller.get().isFinishing());
+        }
+        ClipboardManager clipboard = app.getSystemService(ClipboardManager.class);
+        assertNotNull(clipboard.getPrimaryClip());
+        assertEquals("17. 答：光合作用把光能转化为化学能。",
+            clipboard.getPrimaryClip().getItemAt(0).getText().toString());
+        assertTrue(UriTriggerActivity.isCopyLink(link("ansit://copy/")));
+        assertFalse(UriTriggerActivity.isCopyLink(link("ansit://copy/extra")));
+        assertFalse(UriTriggerActivity.isCopyLink(new Intent(Intent.ACTION_SEND, Uri.parse("ansit://copy"))));
+    }
+
+    @Test public void copyLinkWithoutAnAnswerLeavesTheClipboardUntouched() {
+        Application app = RuntimeEnvironment.getApplication();
+        File file = new File(app.getFilesDir(), LastAnswer.FILE_NAME);
+        file.delete();
+        try (var controller = Robolectric.buildActivity(UriTriggerActivity.class, link("ansit://copy"))) {
+            controller.create();
+            assertTrue(controller.get().isFinishing());
+        }
+        assertNull(app.getSystemService(ClipboardManager.class).getPrimaryClip());
     }
 
     private static Intent link(String value) {

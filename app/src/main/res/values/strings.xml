@@ -1,0 +1,4 @@
+<resources>
+    <string name="shortcut_copy_last_label">复制上次答案</string>
+    <string name="shortcut_copy_last_description">把最近一次识屏得到的答案复制到剪贴板</string>
+</resources>

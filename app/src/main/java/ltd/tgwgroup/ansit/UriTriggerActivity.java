@@ -1,6 +1,8 @@
 package ltd.tgwgroup.ansit;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
@@ -18,6 +20,20 @@ public final class UriTriggerActivity extends Activity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (savedInstanceState == null && isCopyLink(getIntent())) {
+            Context app = getApplicationContext();
+            finish();
+            String text = LastAnswer.read(new java.io.File(app.getFilesDir(), LastAnswer.FILE_NAME));
+            String message;
+            if (text.isEmpty()) message = "还没有可复制的答案";
+            else {
+                ClipboardManager clipboard = app.getSystemService(ClipboardManager.class);
+                if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("AnsIt 答案", text));
+                message = "答案已复制到剪贴板";
+            }
+            Toast.makeText(app, message, Toast.LENGTH_SHORT).show();
+            return;
+        }
         TriggerProtocol.UriAction action = savedInstanceState == null ? actionOf(getIntent()) : null;
         Context app = getApplicationContext();
         finish();
@@ -42,5 +58,11 @@ public final class UriTriggerActivity extends Activity {
             case "ansit://next-context", "ansit://next-context/" -> TriggerProtocol.UriAction.NEXT_CONTEXT;
             default -> null;
         };
+    }
+
+    static boolean isCopyLink(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return false;
+        String uri = intent.getDataString();
+        return "ansit://copy".equals(uri) || "ansit://copy/".equals(uri);
     }
 }

@@ -14,6 +14,7 @@ final class AnswerPainter {
 
     static void draw(Canvas canvas, String text, int width, int height, int screenWidth, int screenHeight, OverlayConfig config) {
         float scale = Math.min(screenWidth, screenHeight) / 1200f;
+        float textScale = scale * config.fontScale;
         float paddingX = 34 * scale, paddingY = 30 * scale;
         int textWidth = Math.max(1, (int)(width - paddingX * 2));
         int textHeight = Math.max(1, (int)(height - paddingY * 2));
@@ -22,13 +23,13 @@ final class AnswerPainter {
         String display = text.length() > 12000 ? text.substring(0, 12000) + "…（答案过长）" : text;
         StaticLayout layout = null;
         for (int size = 40; size >= 28; size -= 2) {
-            textPaint.setTextSize(size * scale);
+            textPaint.setTextSize(size * textScale);
             layout = StaticLayout.Builder.obtain(display, 0, display.length(), textPaint, textWidth)
-                .setIncludePad(false).setLineSpacing(6 * scale, 1).build();
+                .setIncludePad(false).setLineSpacing(6 * textScale, 1).build();
             if (layout.getHeight() <= textHeight) break;
         }
         if (layout.getHeight() > textHeight) {
-            int maxLines = Math.max(1, (int)(textHeight / (textPaint.getFontSpacing() + 6 * scale)));
+            int maxLines = Math.max(1, (int)(textHeight / (textPaint.getFontSpacing() + 6 * textScale)));
             layout = StaticLayout.Builder.obtain(display, 0, display.length(), textPaint, textWidth)
                 .setIncludePad(false).setLineSpacing(6 * scale, 1).setMaxLines(maxLines)
                 .setEllipsize(TextUtils.TruncateAt.END).build();

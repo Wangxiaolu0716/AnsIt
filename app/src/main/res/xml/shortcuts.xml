@@ -1,0 +1,10 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="copy_last_answer"
+        android:shortcutShortLabel="@string/shortcut_copy_last_label"
+        android:shortcutLongLabel="@string/shortcut_copy_last_label"
+        android:shortcutDisabledMessage="@string/shortcut_copy_last_description"
+        android:enabled="true">
+        <intent android:action="android.intent.action.VIEW" android:data="ansit://copy"
+            android:targetPackage="ltd.tgwgroup.ansit" android:targetClass="ltd.tgwgroup.ansit.UriTriggerActivity" />
+    </shortcut>
+</shortcuts>

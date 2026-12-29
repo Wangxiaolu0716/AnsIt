@@ -9,22 +9,30 @@ import org.json.JSONObject;
 public final class OverlayConfig {
     static final String FILE_NAME = "overlay-config.json";
     static final float MIN_WIDTH = .28f, MIN_HEIGHT = .10f;
+    static final float MIN_FONT_SCALE = .7f, MAX_FONT_SCALE = 1.6f;
     static final int LEFT = 1, TOP = 2, RIGHT = 4, BOTTOM = 8;
-    public final float left, top, width, height, transparency;
+    public final float left, top, width, height, transparency, fontScale;
+    public final boolean locked;
 
     public OverlayConfig(float left, float top, float width, float height, float transparency) {
+        this(left, top, width, height, transparency, 1f, false);
+    }
+    public OverlayConfig(float left, float top, float width, float height, float transparency,
+                         float fontScale, boolean locked) {
         if (!Float.isFinite(left) || !Float.isFinite(top) || !Float.isFinite(width)
-            || !Float.isFinite(height) || !Float.isFinite(transparency))
+            || !Float.isFinite(height) || !Float.isFinite(transparency) || !Float.isFinite(fontScale))
             throw new IllegalArgumentException("Non-finite overlay geometry");
         this.width = clamp(width, MIN_WIDTH, 1f);
         this.height = clamp(height, MIN_HEIGHT, 1f);
         this.left = clamp(left, 0f, 1f - this.width);
         this.top = clamp(top, 0f, 1f - this.height);
         this.transparency = clamp(transparency, 0f, 1f);
+        this.fontScale = clamp(fontScale, MIN_FONT_SCALE, MAX_FONT_SCALE);
+        this.locked = locked;
     }
     public static OverlayConfig defaults() { return new OverlayConfig(.06f, .20f, .88f, .30f, .10f); }
     public OverlayConfig move(float dx, float dy) {
-        return new OverlayConfig(left + dx, top + dy, width, height, transparency);
+        return new OverlayConfig(left + dx, top + dy, width, height, transparency, fontScale, locked);
     }
     public OverlayConfig resize(int edges, float dx, float dy) {
         float l = left, t = top, r = left + width, b = top + height;
@@ -32,10 +40,16 @@ public final class OverlayConfig {
         if ((edges & RIGHT) != 0) r = clamp(r + dx, l + MIN_WIDTH, 1f);
         if ((edges & TOP) != 0) t = clamp(t + dy, 0f, b - MIN_HEIGHT);
         if ((edges & BOTTOM) != 0) b = clamp(b + dy, t + MIN_HEIGHT, 1f);
-        return new OverlayConfig(l, t, r - l, b - t, transparency);
+        return new OverlayConfig(l, t, r - l, b - t, transparency, fontScale, locked);
     }
     public OverlayConfig withTransparency(float value) {
-        return new OverlayConfig(left, top, width, height, value);
+        return new OverlayConfig(left, top, width, height, value, fontScale, locked);
+    }
+    public OverlayConfig withFontScale(float value) {
+        return new OverlayConfig(left, top, width, height, transparency, value, locked);
+    }
+    public OverlayConfig withLocked(boolean value) {
+        return new OverlayConfig(left, top, width, height, transparency, fontScale, value);
     }
     public int backgroundAlpha() { return Math.round((1f - transparency) * 255); }
 
@@ -57,16 +71,19 @@ public final class OverlayConfig {
     }
     static OverlayConfig fromJson(JSONObject json) throws Exception {
         return new OverlayConfig((float)json.getDouble("left"), (float)json.getDouble("top"),
-            (float)json.getDouble("width"), (float)json.getDouble("height"), (float)json.getDouble("transparency"));
+            (float)json.getDouble("width"), (float)json.getDouble("height"), (float)json.getDouble("transparency"),
+            (float)json.optDouble("fontScale", 1.0), json.optBoolean("locked", false));
     }
     JSONObject json() throws Exception {
         return new JSONObject().put("left", left).put("top", top).put("width", width)
-            .put("height", height).put("transparency", transparency);
+            .put("height", height).put("transparency", transparency)
+            .put("fontScale", fontScale).put("locked", locked);
     }
     private static float clamp(float value, float min, float max) { return Math.max(min, Math.min(max, value)); }
     @Override public boolean equals(Object other) {
         if (!(other instanceof OverlayConfig o)) return false;
-        return left == o.left && top == o.top && width == o.width && height == o.height && transparency == o.transparency;
+        return left == o.left && top == o.top && width == o.width && height == o.height
+            && transparency == o.transparency && fontScale == o.fontScale && locked == o.locked;
     }
-    @Override public int hashCode() { return Objects.hash(left, top, width, height, transparency); }
+    @Override public int hashCode() { return Objects.hash(left, top, width, height, transparency, fontScale, locked); }
 }

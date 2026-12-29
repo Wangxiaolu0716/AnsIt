@@ -32,6 +32,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -66,8 +67,8 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 private val OverlaySaver = listSaver<OverlayConfig, Float>(
-    save = { listOf(it.left, it.top, it.width, it.height, it.transparency) },
-    restore = { OverlayConfig(it[0], it[1], it[2], it[3], it[4]) },
+    save = { listOf(it.left, it.top, it.width, it.height, it.transparency, it.fontScale, if (it.locked) 1f else 0f) },
+    restore = { OverlayConfig(it[0], it[1], it[2], it[3], it[4], it.getOrElse(5) { 1f }, it.getOrElse(6) { 0f } > .5f) },
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -78,6 +79,7 @@ internal fun OverlayEditor(
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     onSave: (OverlayConfig) -> Unit,
     onCancel: () -> Unit,
+    onFloatAdjust: ((OverlayConfig) -> Unit)? = null,
 ) {
     var draft by rememberSaveable(stateSaver = OverlaySaver) { mutableStateOf(initial) }
     BackHandler { if (!saving) onCancel() }
@@ -99,13 +101,30 @@ internal fun OverlayEditor(
                 Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("背景透明度", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        Text("透明度", style = MaterialTheme.typography.titleSmall)
+                        Slider(value = draft.transparency * 100, onValueChange = { draft = draft.withTransparency(it / 100) },
+                            enabled = !saving, valueRange = 0f..100f, steps = 99,
+                            modifier = Modifier.weight(1f).padding(horizontal = 12.dp)
+                                .testTag("transparency_slider").semantics { contentDescription = "背景透明度" })
                         Text((draft.transparency * 100).roundToInt().toString() + "%",
                             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     }
-                    Slider(value = draft.transparency * 100, onValueChange = { draft = draft.withTransparency(it / 100) },
-                        enabled = !saving, valueRange = 0f..100f, steps = 99,
-                        modifier = Modifier.testTag("transparency_slider").semantics { contentDescription = "背景透明度" })
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("字号", style = MaterialTheme.typography.titleSmall)
+                        Slider(value = draft.fontScale * 100, onValueChange = { draft = draft.withFontScale(it / 100) },
+                            enabled = !saving,
+                            valueRange = OverlayConfig.MIN_FONT_SCALE * 100f..OverlayConfig.MAX_FONT_SCALE * 100f, steps = 8,
+                            modifier = Modifier.weight(1f).padding(horizontal = 12.dp)
+                                .testTag("font_scale_slider").semantics { contentDescription = "字号" })
+                        Text((draft.fontScale * 100).roundToInt().toString() + "%",
+                            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (draft.locked) "已锁定位置与大小" else "锁定位置与大小",
+                            style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Switch(checked = draft.locked, onCheckedChange = { draft = draft.withLocked(it) }, enabled = !saving,
+                            modifier = Modifier.testTag("lock_overlay"))
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("宽 " + (draft.width * 100).roundToInt() + "% · 高 " + (draft.height * 100).roundToInt() + "%",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -113,12 +132,15 @@ internal fun OverlayEditor(
                         TextButton(onClick = { draft = OverlayConfig.defaults() }, enabled = !saving,
                             modifier = Modifier.testTag("reset_overlay")) { Text("恢复默认") }
                     }
+                    TextButton(onClick = { onFloatAdjust?.invoke(draft) }, enabled = !saving && onFloatAdjust != null,
+                        modifier = Modifier.fillMaxWidth().testTag("float_adjust")) { Text("在屏幕上调整（拖动悬浮框）") }
                 }
             }
         },
     ) { insets ->
         Column(Modifier.fillMaxSize().padding(insets), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("拖动框体移动 · 拖动四角缩放", style = MaterialTheme.typography.bodyMedium,
+            Text(if (draft.locked) "已锁定位置与大小，解锁后拖动" else "拖动框体移动 · 拖动四角缩放",
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center) {
@@ -129,7 +151,7 @@ internal fun OverlayEditor(
                     else window.width.coerceAtLeast(1).toFloat() / window.height.coerceAtLeast(1)
                 val previewWidth = min(maxWidth.value, maxHeight.value * ratio).dp
                 val previewHeight = previewWidth / ratio
-                FramePreview(draft, { draft = it }, enabled = !saving,
+                FramePreview(draft, { draft = it }, enabled = !saving && !draft.locked,
                     modifier = Modifier.size(previewWidth, previewHeight).clip(RoundedCornerShape(16.dp))
                         .testTag("frame_preview"))
             }
