@@ -54,6 +54,16 @@ class AboutScreenTest {
         compose.onNodeWithTag("about_back").assertIsDisplayed()
     }
 
+    @Test fun forkCreditsUseGitHubIdentityAndLink() {
+        val opened = mutableListOf<String>()
+        compose.setContent { AnsItTheme { AboutScreen(onBack = {}, onOpenLink = { opened.add(it) }) } }
+        compose.onNodeWithText(AboutLinks.FORK_AUTHOR).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(AboutLinks.FORK_BIO).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription(AboutLinks.FORK_AUTHOR + " 的 GitHub 头像").assertIsDisplayed()
+        compose.onNodeWithTag("about_fork_github").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(listOf(AboutLinks.FORK_GITHUB), opened) }
+    }
+
     @Test fun privacyCopyMatchesHowContextIsSent() {
         compose.setContent { AnsItTheme { AboutScreen(onBack = {}) } }
         compose.onNodeWithText("保留上下文时会把此前各轮的截图与答案一并发送", substring = true)

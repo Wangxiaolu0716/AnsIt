@@ -53,6 +53,11 @@ internal object AboutLinks {
     const val HOME = "https://id.tgwgroup.ltd"
     const val REPOSITORY = "https://github.com/AntiOblivionis/AnsIt"
     const val WEBSITE = "https://ansit.tgwgroup.ltd"
+    // Fork credit mirrored from https://github.com/Wangxiaolu0716 (name, bio, avatar). Embedded as a
+    // snapshot so the About screen keeps making no network requests; no personal homepage is linked.
+    const val FORK_AUTHOR = "王小路"
+    const val FORK_BIO = "Physical health, improved cognition, and companionship with family"
+    const val FORK_GITHUB = "https://github.com/Wangxiaolu0716"
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -101,6 +106,23 @@ internal fun AboutScreen(onBack: () -> Unit, onOpenLink: ((String) -> Unit)? = n
                         }
                         AboutLink("个人主页", "id.tgwgroup.ltd", "about_home", { open(AboutLinks.HOME) })
                         AboutLink("GitHub", "github.com/AntiOblivionis", "about_github", { open(AboutLinks.GITHUB) })
+                    }
+                }
+                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Text("二次改进", style = MaterialTheme.typography.titleMedium)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Image(painterResource(R.drawable.github_avatar_fork), AboutLinks.FORK_AUTHOR + " 的 GitHub 头像",
+                                modifier = Modifier.size(64.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                            Spacer(Modifier.width(16.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(AboutLinks.FORK_AUTHOR, style = MaterialTheme.typography.titleLarge,
+                                    fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                                Text(AboutLinks.FORK_BIO, style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        AboutLink("GitHub", "github.com/Wangxiaolu0716", "about_fork_github", { open(AboutLinks.FORK_GITHUB) })
                     }
                 }
                 Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
