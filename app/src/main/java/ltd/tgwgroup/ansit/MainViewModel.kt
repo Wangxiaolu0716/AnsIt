@@ -4,9 +4,7 @@ import android.app.Application
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
-import android.net.Uri
 import android.os.SystemClock
-import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.File
@@ -51,6 +49,11 @@ internal data class MainState(
     val showGuide: Boolean = false,
     val error: String? = null,
     val lastAnswer: String = "",
+    val autoClick: Boolean = false,
+    val autoAdvance: Boolean = false,
+    val autoLoading: Boolean = true,
+    val autoSaving: Boolean = false,
+    val autoNote: String? = null,
     val checkedAt: Long? = null,
     val overlay: OverlayConfig = OverlayConfig.defaults(),
     val overlayLoading: Boolean = true,
@@ -133,6 +136,11 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
                     triggerLoading = false, triggerDirty = trigger == null, triggerError = trigger == null,
                     triggerNote = if (trigger == null) "触发设置读取失败，请重新保存" else null)
             }
+            val auto = withContext(Dispatchers.IO) {
+                try { AutoAnswerConfig.read(File(application.filesDir, AutoAnswerConfig.FILE_NAME)) }
+                catch (_: Exception) { AutoAnswerConfig.disabled() }
+            }
+            mutable.update { it.copy(autoClick = auto.clickOptions, autoAdvance = auto.advance, autoLoading = false) }
             refreshLastAnswer()
         }
     }
@@ -302,32 +310,28 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         } catch (_: Exception) { }
     }
 
-    /** Saves [config] and opens the touchable floating preview used to adjust the answer box. */
-    fun floatAdjust(config: OverlayConfig) {
-        if (state.value.overlaySaving) return
-        val app = getApplication<Application>()
-        if (!Settings.canDrawOverlays(app)) {
-            try {
-                app.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:" + app.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            } catch (_: Exception) { }
-            notices.trySend(UiNotice("请先允许 AnsIt 显示在其他应用上层，再进入悬浮调整"))
-            return
-        }
-        mutable.update { it.copy(overlaySaving = true) }
+    fun setAutoAnswer(click: Boolean, advance: Boolean) {
+        val current = state.value
+        if (current.autoLoading || current.autoSaving) return
+        if (current.autoClick == click && current.autoAdvance == advance) return
+        mutable.update { it.copy(autoClick = click, autoAdvance = advance, autoSaving = true, autoNote = null) }
         viewModelScope.launch {
             try {
+                val config = AutoAnswerConfig(click, advance)
                 withContext(Dispatchers.IO) {
-                    PrivateSettings.write(File(app.filesDir, OverlayConfig.FILE_NAME), config.json())
-                    if (state.value.service == RootServiceStarter.State.RUNNING) {
-                        try { RootServiceStarter.prepareAdjustment(apk) } catch (_: Exception) { }
-                    }
+                    PrivateSettings.write(File(getApplication<Application>().filesDir, AutoAnswerConfig.FILE_NAME), config.json())
                 }
-                mutable.update { it.copy(overlay = config, showAdjustment = false) }
-                app.startForegroundService(Intent(app, AdjustOverlayService::class.java))
+                val message = when {
+                    !config.clickOptions -> "已关闭自动点击"
+                    config.advance -> "已开启：自动点击选项，并在点击后自动拍下一题"
+                    else -> "已开启自动点击选项"
+                }
+                mutable.update { it.copy(autoClick = config.clickOptions, autoAdvance = config.advance, autoNote = message) }
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { notices.trySend(UiNotice("未能启动悬浮调整，请重试")) }
-            finally { mutable.update { it.copy(overlaySaving = false) } }
+            catch (_: Exception) {
+                mutable.update { it.copy(autoClick = current.autoClick, autoAdvance = current.autoAdvance,
+                    autoNote = "自动答题设置保存失败，请重试") }
+            } finally { mutable.update { it.copy(autoSaving = false) } }
         }
     }
 

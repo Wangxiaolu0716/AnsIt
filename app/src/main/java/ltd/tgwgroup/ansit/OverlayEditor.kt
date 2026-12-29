@@ -79,7 +79,6 @@ internal fun OverlayEditor(
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     onSave: (OverlayConfig) -> Unit,
     onCancel: () -> Unit,
-    onFloatAdjust: ((OverlayConfig) -> Unit)? = null,
 ) {
     var draft by rememberSaveable(stateSaver = OverlaySaver) { mutableStateOf(initial) }
     BackHandler { if (!saving) onCancel() }
@@ -132,8 +131,6 @@ internal fun OverlayEditor(
                         TextButton(onClick = { draft = OverlayConfig.defaults() }, enabled = !saving,
                             modifier = Modifier.testTag("reset_overlay")) { Text("恢复默认") }
                     }
-                    TextButton(onClick = { onFloatAdjust?.invoke(draft) }, enabled = !saving && onFloatAdjust != null,
-                        modifier = Modifier.fillMaxWidth().testTag("float_adjust")) { Text("在屏幕上调整（拖动悬浮框）") }
                 }
             }
         },

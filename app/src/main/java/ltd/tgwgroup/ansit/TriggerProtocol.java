@@ -9,6 +9,9 @@ final class TriggerProtocol {
     static final String URI_TRIGGERED = "ANSIT_URI_TRIGGERED";
     static final String URI_NEEDS_SESSION = "ANSIT_URI_NEEDS_SESSION";
     static final String URI_ANSWER_PENDING = "ANSIT_URI_ANSWER_PENDING";
+    static final String COPY_PREFIX = "COPY_ANSWER ";
+    static final String ANSWER = "ANSIT_ANSWER";
+    static final String ANSWER_EMPTY = "ANSIT_ANSWER_EMPTY";
 
     enum UriAction {
         TOGGLE("trigger", null),
@@ -62,6 +65,11 @@ final class TriggerProtocol {
     static String next(String instance, long modeToken, boolean doubleTap) {
         if (!validInstance(instance) || modeToken <= 0) throw new IllegalArgumentException("Invalid trigger next");
         return NEXT + " " + instance + " " + modeToken + " " + (doubleTap ? "double" : "single");
+    }
+    /** Hook asks the running service for the most recent answer text (base64 reply). */
+    static String copyCommand(String instance) {
+        if (!validInstance(instance)) throw new IllegalArgumentException("Invalid trigger copy");
+        return COPY_PREFIX + instance;
     }
     static Next parseNext(String line) {
         if (line == null) return null;

@@ -79,4 +79,18 @@ public class LlmCallTest {
             assertThrows(CancellationException.class,()->call.answerImage(config,"other"));
         } finally { executor.shutdownNow(); }
     }
+    @Test public void tapGuideAsksForTapLinesInTheImagePrompt() throws Exception {
+        try (MockWebServer server = new MockWebServer()) {
+            server.enqueue(new MockResponse().setBody("{\"choices\":[{\"message\":{\"content\":\"1.B\\nTAP 1 B 0.1 0.2\"}}]}"));
+            server.start();
+            ApiConfig config = new ApiConfig(server.url("/v1").toString(), KEY, "vision");
+            LlmCall call = new LlmCall(); call.tapGuide = true;
+            assertEquals("1.B\nTAP 1 B 0.1 0.2", call.answerImage(config, "frame"));
+            RecordedRequest recorded = server.takeRequest(2, TimeUnit.SECONDS); assertNotNull(recorded);
+            JSONObject request = new JSONObject(recorded.getBody().readUtf8());
+            String prompt = request.getJSONArray("messages").getJSONObject(1).getJSONArray("content")
+                .getJSONObject(0).getString("text");
+            assertTrue(prompt.contains("TAP 题号 选项 x y"));
+        }
+    }
 }

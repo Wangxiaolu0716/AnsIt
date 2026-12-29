@@ -94,6 +94,21 @@ class MainScreenTest {
         compose.runOnIdle { assertEquals(1, copies); assertEquals(1, shares) }
     }
 
+    @Test fun autoAnswerSwitchesReportTheSelectedCombination() {
+        var calls = 0
+        val state = mutableStateOf(status(true).copy(autoLoading = false))
+        compose.setContent { AnsItTheme { AnsItContent(state.value,
+            onAutoAnswer = { click, advance -> calls++; state.value = state.value.copy(autoClick = click, autoAdvance = advance) }) } }
+        compose.onNodeWithTag("auto_click").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(1, calls); assertEquals(true, state.value.autoClick); assertEquals(false, state.value.autoAdvance)
+        }
+        compose.onNodeWithTag("auto_advance").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(2, calls); assertEquals(true, state.value.autoAdvance)
+        }
+    }
+
     private fun render(name: String, tag: String = "main_screen") {
         val directory = System.getProperty("ansit.renderDir") ?: return
         val file = File(directory, name + ".png")

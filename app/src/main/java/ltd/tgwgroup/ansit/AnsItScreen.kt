@@ -94,14 +94,13 @@ internal fun AnsItScreen(model: MainViewModel) {
         }
     }
     if (state.showAdjustment) {
-        OverlayEditor(state.overlay, state.overlaySaving, snackbar, model::saveOverlay, model::cancelAdjustment,
-            onFloatAdjust = model::floatAdjust)
+        OverlayEditor(state.overlay, state.overlaySaving, snackbar, model::saveOverlay, model::cancelAdjustment)
     } else {
         AnsItContent(state, snackbar, model::edit, model::save, model::toggle, model::check,
             model::showGuide, model::dismissGuide, model::restartSystemUi, model::showAdjustment,
             model::editSearch, model::saveSearch, model::cancelValidation, model::editTrigger, model::saveTrigger,
             model::editTriggerSwap, model::editAnswerPrompt, model::saveAnswerPrompt,
-            model::copyLastAnswer, model::shareLastAnswer)
+            model::copyLastAnswer, model::shareLastAnswer, model::setAutoAnswer)
     }
 }
 
@@ -128,6 +127,7 @@ internal fun AnsItContent(
     onPromptSave: () -> Unit = {},
     onCopyLastAnswer: () -> Unit = {},
     onShareLastAnswer: () -> Unit = {},
+    onAutoAnswer: (Boolean, Boolean) -> Unit = { _, _ -> },
 ) {
     var confirmRestart by remember { mutableStateOf(false) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
@@ -174,6 +174,7 @@ internal fun AnsItContent(
                 }
 
                 TriggerSettingsCard(state, onTriggerEdit, onTriggerSave, onTriggerSwap)
+                AutoAnswerCard(state, onAutoAnswer)
                 ConfigurationCard(state, onEdit, onSave, onCancelValidation)
                 SearchConfigurationCard(state, onSearchEdit, onSearchSave, onCancelValidation)
                 AnswerPromptCard(state, onPromptEdit, onPromptSave)
@@ -313,6 +314,38 @@ private fun TriggerSettingsCard(state: MainState, onEdit: (String) -> Unit, onSa
             }
             state.triggerNote?.let { Text(it, style = MaterialTheme.typography.bodySmall,
                 color = if (state.triggerError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
+        }
+    }
+}
+
+@Composable
+private fun AutoAnswerCard(state: MainState, onChange: (Boolean, Boolean) -> Unit) {
+    val enabled = !state.autoLoading && !state.autoSaving
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("自动答题", style = MaterialTheme.typography.titleLarge)
+            Text("模型在答案后附上选项坐标，root 服务据此自动点击选择题/判断题。坐标由模型估算，可能点偏，请先在非正式场景试用。",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("自动点击选择题 / 判断题", style = MaterialTheme.typography.bodyLarge)
+                    Text("答案出现后点击模型给出的选项位置", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = state.autoClick, onCheckedChange = { onChange(it, state.autoAdvance) },
+                    enabled = enabled, modifier = Modifier.testTag("auto_click"))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("点击后自动拍下一题", style = MaterialTheme.typography.bodyLarge)
+                    Text("仅在成功点击后生效；长按电池仍可随时退出", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = state.autoClick && state.autoAdvance,
+                    onCheckedChange = { onChange(state.autoClick, it) },
+                    enabled = enabled && state.autoClick, modifier = Modifier.testTag("auto_advance"))
+            }
+            state.autoNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
         }
     }
 }

@@ -118,15 +118,6 @@ class OverlayEditorTest {
         }
     }
 
-    @Test fun floatingAdjustReceivesTheCurrentDraft() {
-        var received: OverlayConfig? = null
-        compose.setContent { AnsItTheme { OverlayEditor(OverlayConfig.defaults(), onSave = {}, onCancel = {},
-            onFloatAdjust = { received = it }) } }
-        compose.onNodeWithTag("transparency_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(75f) }
-        compose.onNodeWithTag("float_adjust").performClick()
-        compose.runOnIdle { assertEquals(.75f, received!!.transparency, .0001f) }
-    }
-
     @Test
     @Config(qualifiers = "zh-rCN-w393dp-h900dp-night-xhdpi")
     fun darkThemeUsesTheSystemMonetPalette() {

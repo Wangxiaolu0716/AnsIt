@@ -46,6 +46,7 @@ public final class RootMain {
     private static String lastMonitorError;
     private static final java.util.concurrent.atomic.AtomicReference<String> nextTriggerDump = new java.util.concurrent.atomic.AtomicReference<>();
     private static final AnswerConversation conversation = new AnswerConversation();
+    private static volatile String lastAnswer = "";
     private static long modeToken;
     private static long modeSerial;
     private record DisplayState(int width, int height, int rotation, int state, int layerStack, long physicalId, boolean locked) { }
@@ -122,6 +123,7 @@ public final class RootMain {
             return;
         }
         serviceApk = BuildIdentity.digest(System.getenv("CLASSPATH"));
+        lastAnswer = LastAnswer.read(new java.io.File(CONFIG_DIR, LastAnswer.FILE_NAME));
         // Android 15 text layout consults currentApplication even in app_process.
         call(Class.forName("android.app.ActivityThread"), "systemMain", new Class<?>[0]);
         call(android.graphics.Typeface.class, "loadPreinstalledSystemFontMap", new Class<?>[0]);
@@ -185,6 +187,13 @@ public final class RootMain {
                     } else if (cmd != null && cmd.startsWith("TRIGGER_CHECK ")) {
                         String reply = TriggerProtocol.current(cmd, "TRIGGER_CHECK ", serviceInstance) && triggerReady()
                             ? TriggerProtocol.confirmed(serviceInstance) : TriggerProtocol.UNAVAILABLE;
+                        client.getOutputStream().write((reply + "\n").getBytes(StandardCharsets.UTF_8));
+                    } else if (cmd != null && cmd.startsWith(TriggerProtocol.COPY_PREFIX)) {
+                        String reply = TriggerProtocol.current(cmd, TriggerProtocol.COPY_PREFIX, serviceInstance)
+                            && triggerReady() && !lastAnswer.isEmpty()
+                            ? TriggerProtocol.ANSWER + " " + android.util.Base64.encodeToString(
+                                lastAnswer.getBytes(StandardCharsets.UTF_8), android.util.Base64.NO_WRAP)
+                            : TriggerProtocol.ANSWER_EMPTY;
                         client.getOutputStream().write((reply + "\n").getBytes(StandardCharsets.UTF_8));
                     } else if (cmd != null && cmd.startsWith(TriggerProtocol.NEXT + " ")) {
                         TriggerProtocol.Next next = TriggerProtocol.parseNext(cmd);
@@ -452,8 +461,11 @@ public final class RootMain {
 
     private static void runTurn(long request, boolean keepContext) {
         LlmCall api = new LlmCall(); pendingCall = api;
+        AutoAnswerConfig auto = autoConfig();
+        api.tapGuide = auto.clickOptions;
         pendingTask = worker.submit(() -> {
             Bitmap bitmap = null;
+            boolean autoNext = false;
             try {
                 ApiConfig config = ApiConfig.read(new java.io.File(CONFIG_DIR, ApiConfig.FILE_NAME));
                 SearchConfig search;
@@ -480,13 +492,21 @@ public final class RootMain {
                     System.out.println("REQUEST " + request + (keepContext ? " context" : " fresh"));
                 }
                 String result = api.answer(config, search, base64, history, prompt);
+                List<TapPlan.Tap> taps = auto.clickOptions ? TapPlan.parse(result) : Collections.emptyList();
+                String display = auto.clickOptions ? TapPlan.strip(result) : result;
+                if (display.isEmpty() && !taps.isEmpty()) display = "已自动选择选项";
                 synchronized (RootMain.class) {
                     if (active && generation.get() == request) {
-                        conversation.append(base64, result);
-                        show(result, bitmap.getWidth(), bitmap.getHeight());
-                        LastAnswer.write(new java.io.File(CONFIG_DIR, LastAnswer.FILE_NAME), result);
+                        conversation.append(base64, display);
+                        show(display, bitmap.getWidth(), bitmap.getHeight());
+                        LastAnswer.write(new java.io.File(CONFIG_DIR, LastAnswer.FILE_NAME), display);
+                        lastAnswer = display;
                         System.out.println("SHOWN " + request);
                     }
+                }
+                if (!taps.isEmpty()) {
+                    boolean tapped = performTaps(request, taps, bitmap.getWidth(), bitmap.getHeight());
+                    autoNext = tapped && auto.advance;
                 }
             } catch (LlmCall.ContextFull full) {
                 synchronized (RootMain.class) {
@@ -510,8 +530,52 @@ public final class RootMain {
             } finally {
                 if (bitmap != null) bitmap.recycle();
                 synchronized (RootMain.class) { if (pendingCall == api) { pendingCall = null; pendingTask = null; } }
+                if (autoNext) scheduleAutoAdvance(request);
             }
         });
+    }
+
+    private static AutoAnswerConfig autoConfig() {
+        try { return AutoAnswerConfig.read(new java.io.File(CONFIG_DIR, AutoAnswerConfig.FILE_NAME)); }
+        catch (Exception invalid) { return AutoAnswerConfig.disabled(); }
+    }
+
+    /** Replays the model's TAP points as real taps; no shell text is derived from model output. */
+    private static boolean performTaps(long request, List<TapPlan.Tap> taps, int width, int height) {
+        boolean any = false;
+        for (TapPlan.Tap tap : taps) {
+            synchronized (RootMain.class) { if (!active || stopping || generation.get() != request) return any; }
+            int x = Math.round(tap.x() * width), y = Math.round(tap.y() * height);
+            if (x < 0 || y < 0 || x >= width || y >= height) continue;
+            try {
+                Process process = new ProcessBuilder("/system/bin/input", "tap", Integer.toString(x), Integer.toString(y))
+                    .redirectErrorStream(true).redirectOutput(new java.io.File("/dev/null")).start();
+                boolean ok = process.waitFor(4, TimeUnit.SECONDS);
+                if (!ok) process.destroy();
+                else any |= process.exitValue() == 0;
+                System.out.println("TAP " + request + " " + x + " " + y + " " + ok);
+            } catch (Exception failure) {
+                System.out.println("TAP failed " + failure.getClass().getSimpleName());
+            }
+            try { Thread.sleep(350); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); break; }
+        }
+        return any;
+    }
+
+    /** After a successful click, wait for the page to settle and answer the next screen. */
+    private static void scheduleAutoAdvance(long request) {
+        try {
+            monitor.schedule(() -> {
+                try {
+                    synchronized (RootMain.class) {
+                        if (!active || stopping || generation.get() != request || pendingTask != null) return;
+                        AutoAnswerConfig auto = autoConfig();
+                        if (!auto.clickOptions || !auto.advance || !triggerReady()) return;
+                        enqueueNext(false);
+                    }
+                } catch (Throwable failure) { failure.printStackTrace(System.out); }
+            }, 1500, TimeUnit.MILLISECONDS);
+        } catch (Exception unavailable) { }
     }
 
     private static Object call(Object receiver, String name, Class<?>[] signature, Object... args) throws Exception {

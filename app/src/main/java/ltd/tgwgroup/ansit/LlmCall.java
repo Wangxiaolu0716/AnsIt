@@ -44,6 +44,13 @@ final class LlmCall {
         使用搜索资料时，在答案末尾简短列出所用来源名称与链接。没有结果或搜索失败时说明局限，不伪造来源。
         """;
     private static final int MAX_SEARCHES = 3, MAX_ROUNDS = 4;
+    private static final String TAP_PROMPT = """
+        当题目包含选择题、多项选择题或判断题时，请在答案末尾为每个要点击的选项各输出一行：TAP 题号 选项 x y
+        x、y 是该选项中心相对整张截图的坐标比例（0 到 1，三位小数，左上角为 0 0，右下角为 1 1）；题号用数字，选项写字母或 对/错，多选题每个选项一行。
+        坐标必须落在该选项的可点击区域中心；无法确定坐标的题不要输出 TAP 行。TAP 行仅供自动点击使用。
+        """;
+    /** When set, the answer prompt asks for TAP lines that the root service can replay as clicks. */
+    boolean tapGuide;
     private volatile boolean cancelled;
     private volatile HttpURLConnection connection;
     private volatile long deadline = Long.MAX_VALUE;
@@ -94,6 +101,7 @@ final class LlmCall {
             ? (continued ? NEXT_QUESTION : FRESH_QUESTION)
             : (continued ? NEXT_QUESTION_SEARCH : FRESH_QUESTION_SEARCH);
         if (!prompt.text().isEmpty()) question += "\n\n用户保存的答题偏好\n" + prompt.text();
+        if (tapGuide) question += "\n\n" + TAP_PROMPT;
         messages.put(imageMessage(base64Png, question));
         int searches = 0;
         boolean searchFailed = false;

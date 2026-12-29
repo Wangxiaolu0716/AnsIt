@@ -86,4 +86,10 @@ public class TriggerConfigTest {
         assertFalse(TriggerProtocol.current("TOGGLE epoch-a ", "TOGGLE ", "epoch-a"));
         assertFalse(TriggerProtocol.current("TOGGLE", "TOGGLE ", "epoch-a"));
     }
+    @Test public void copyCommandIsScopedToTheServiceInstance() {
+        assertEquals("COPY_ANSWER nonce-123", TriggerProtocol.copyCommand("nonce-123"));
+        assertThrows(IllegalArgumentException.class, () -> TriggerProtocol.copyCommand("nonce/123"));
+        assertTrue(TriggerProtocol.current("COPY_ANSWER nonce-123", TriggerProtocol.COPY_PREFIX, "nonce-123"));
+        assertFalse(TriggerProtocol.current("COPY_ANSWER nonce-123", TriggerProtocol.COPY_PREFIX, "other"));
+    }
 }

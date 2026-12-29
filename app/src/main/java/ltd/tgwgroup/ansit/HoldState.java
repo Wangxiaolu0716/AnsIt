@@ -9,9 +9,10 @@ final class HoldState {
         String instance;
         int holdMillis;
         Stage stage = Stage.PREPARING;
+        boolean copyRequested;
         Attempt(long now, long revision) { startedAt = now; gateRevision = revision; }
     }
-    record Release(boolean consume, String instance, long gateRevision) { }
+    record Release(boolean consume, String instance, long gateRevision, boolean copy) { }
     private Attempt current;
     Attempt begin(long now, long revision) { cancel(); return current = new Attempt(now, revision); }
     Attempt current() { return current; }
@@ -31,9 +32,16 @@ final class HoldState {
         attempt.stage = Stage.FIRED; return true;
     }
     boolean fired() { return current != null && current.valid && current.stage == Stage.FIRED; }
+    /** Marks the already-confirmed hold as "release copies the last answer instead of toggling". */
+    boolean requestCopy() {
+        if (!fired()) return false;
+        current.copyRequested = true;
+        return true;
+    }
     Release release(boolean up) {
-        Release result = new Release(fired(), up && fired() ? current.instance : null,
-            current == null ? -1 : current.gateRevision);
+        boolean fired = fired();
+        Release result = new Release(fired, up && fired ? current.instance : null,
+            current == null ? -1 : current.gateRevision, fired && current.copyRequested);
         cancel(); return result;
     }
     void cancel() { if (current != null) current.valid = false; current = null; }

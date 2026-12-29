@@ -117,6 +117,34 @@ public class HoldStateTest {
         assertFalse(gate.allowed(gate.revision(), "service-b"));
         assertTrue(gate.allowed(gate.revision(), "service-c"));
     }
+    @Test public void holdingPastTheCopyWindowTurnsReleaseIntoCopy() {
+        HoldState state = new HoldState(); TriggerGate gate = new TriggerGate(); AtomicInteger pulses = new AtomicInteger();
+        HoldState.Attempt attempt = armed(state, gate, "service-a", 650);
+        assertFalse(state.requestCopy());
+        assertTrue(state.requestConfirmation(attempt, 750));
+        assertTrue(feedback(state, attempt, gate, pulses));
+        assertTrue(state.requestCopy());
+        HoldState.Release release = state.release(true);
+        assertEquals("service-a", release.instance());
+        assertTrue(release.copy());
+        assertEquals(1, pulses.get());
+        assertFalse(state.requestCopy());
+    }
+    @Test public void copyRequestDoesNotLeakIntoACancelOrANewAttempt() {
+        HoldState state = new HoldState(); TriggerGate gate = new TriggerGate(); AtomicInteger pulses = new AtomicInteger();
+        HoldState.Attempt attempt = armed(state, gate, "service-a", 650);
+        assertTrue(state.requestConfirmation(attempt, 750));
+        assertTrue(feedback(state, attempt, gate, pulses));
+        assertTrue(state.requestCopy());
+        state.cancel();
+        assertFalse(state.release(true).copy());
+        HoldState.Attempt next = armed(state, gate, "service-a", 650);
+        assertTrue(state.requestConfirmation(next, 750));
+        assertTrue(feedback(state, next, gate, pulses));
+        HoldState.Release release = state.release(true);
+        assertTrue(release.consume());
+        assertFalse(release.copy());
+    }
     @Test public void stopAcknowledgementSerializesAfterAnyAlreadyIssuedFeedback() throws Exception {
         TriggerGate gate = new TriggerGate(); long revision = gate.revision();
         CountDownLatch inside = new CountDownLatch(1), release = new CountDownLatch(1), stopAttempted = new CountDownLatch(1);

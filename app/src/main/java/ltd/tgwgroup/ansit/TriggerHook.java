@@ -1,12 +1,16 @@
 package ltd.tgwgroup.ansit;
 
 import android.app.KeyguardManager;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.widget.Toast;
 import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.HashMap;
@@ -24,6 +28,8 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 /** No additional window, touch listener or exported broadcast receiver. */
 public final class TriggerHook implements IXposedHookLoadPackage, IXposedHookZygoteInit {
+    /** Extra hold after the first confirmation pulse; releasing after the second pulse copies. */
+    private static final long COPY_HOLD_MS = 800;
     private String loadedApk;
     @Override public void initZygote(StartupParam startupParam) { loadedApk = startupParam.modulePath; }
     private final WeakHashMap<View, Gesture> gestures = new WeakHashMap<>();
@@ -210,6 +216,7 @@ public final class TriggerHook implements IXposedHookLoadPackage, IXposedHookZyg
         long firstTapUpAt;
         float x, y;
         final Runnable hold = this::onHold;
+        final Runnable copyHold = this::onCopyHold;
         final Runnable singleTap = this::fireSingleTap;
         Gesture(View root) {
             this.root = root;
@@ -245,8 +252,25 @@ public final class TriggerHook implements IXposedHookLoadPackage, IXposedHookZyg
                         return true;
                     });
                     if (!accepted) reset();
+                    else handler.postDelayed(copyHold, COPY_HOLD_MS);
                 });
             });
+        }
+        private void onCopyHold() {
+            if (!state.requestCopy()) return;
+            // Second pulse tells the user that releasing now copies instead of toggling.
+            HoldFeedback.signal(root);
+        }
+        private void writeClipboard(String answer) {
+            try {
+                Context context = root.getContext();
+                ClipboardManager clipboard = context.getSystemService(ClipboardManager.class);
+                if (clipboard == null) return;
+                clipboard.setPrimaryClip(ClipData.newPlainText("AnsIt 答案", answer));
+                Toast.makeText(context, "答案已复制", Toast.LENGTH_SHORT).show();
+            } catch (Throwable failure) {
+                XposedBridge.log("AnsIt: clipboard unavailable (" + failure.getClass().getSimpleName() + ")");
+            }
         }
         int slop() { return ViewConfiguration.get(root.getContext()).getScaledTouchSlop(); }
         int doubleTapTimeout() { return ViewConfiguration.get(root.getContext()).getDoubleTapTimeout(); }
@@ -343,9 +367,20 @@ public final class TriggerHook implements IXposedHookLoadPackage, IXposedHookZyg
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                 HoldState.Release release = state.release(action == MotionEvent.ACTION_UP);
                 handler.removeCallbacks(hold);
+                handler.removeCallbacks(copyHold);
                 if (release.instance() != null) {
                     lastFiredDownTime = event.getDownTime();
-                    io.execute(() -> {
+                    if (release.copy()) {
+                        io.execute(() -> {
+                            if (!gate.allowed(release.gateRevision(), release.instance())) return;
+                            String answer = TriggerClient.copyAnswer(release.instance());
+                            if (answer == null) return;
+                            handler.post(() -> {
+                                if (answer.isEmpty()) Toast.makeText(root.getContext(), "暂无可复制的答案", Toast.LENGTH_SHORT).show();
+                                else writeClipboard(answer);
+                            });
+                        });
+                    } else io.execute(() -> {
                         if (gate.allowed(release.gateRevision(), release.instance())) TriggerClient.toggle(release.instance());
                     });
                 } else if (action == MotionEvent.ACTION_UP && downTap != null && downTap.touch.equals(touch(event))
@@ -366,6 +401,7 @@ public final class TriggerHook implements IXposedHookLoadPackage, IXposedHookZyg
         }
         void reset() {
             handler.removeCallbacks(hold);
+            handler.removeCallbacks(copyHold);
             state.cancel();
             cancelDownTap();
         }
