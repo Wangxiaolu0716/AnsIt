@@ -127,7 +127,7 @@ internal fun AnsItContent(
     onPromptSave: () -> Unit = {},
     onCopyLastAnswer: () -> Unit = {},
     onShareLastAnswer: () -> Unit = {},
-    onAutoAnswer: (Boolean, Boolean) -> Unit = { _, _ -> },
+    onAutoAnswer: (Boolean) -> Unit = {},
 ) {
     var confirmRestart by remember { mutableStateOf(false) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
@@ -319,31 +319,21 @@ private fun TriggerSettingsCard(state: MainState, onEdit: (String) -> Unit, onSa
 }
 
 @Composable
-private fun AutoAnswerCard(state: MainState, onChange: (Boolean, Boolean) -> Unit) {
+private fun AutoAnswerCard(state: MainState, onChange: (Boolean) -> Unit) {
     val enabled = !state.autoLoading && !state.autoSaving
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("自动答题", style = MaterialTheme.typography.titleLarge)
-            Text("模型在答案后附上选项坐标，root 服务据此自动点击选择题/判断题。坐标由模型估算，可能点偏，请先在非正式场景试用。",
+            Text("开启后，每次连续答题得到答案时，模型附带的选项坐标会由 root 服务自动点击（选择题/判断题）。下一题仍由原来单击/双击电池触发，不会自动翻页。坐标由模型估算，可能点偏，请先在非正式场景试用。",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("自动点击选择题 / 判断题", style = MaterialTheme.typography.bodyLarge)
-                    Text("答案出现后点击模型给出的选项位置", style = MaterialTheme.typography.bodySmall,
+                    Text("在连续答题中生效；选项点击完即停止，等你切换下一题", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Switch(checked = state.autoClick, onCheckedChange = { onChange(it, state.autoAdvance) },
+                Switch(checked = state.autoClick, onCheckedChange = { onChange(it) },
                     enabled = enabled, modifier = Modifier.testTag("auto_click"))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("点击后自动拍下一题", style = MaterialTheme.typography.bodyLarge)
-                    Text("仅在成功点击后生效；长按电池仍可随时退出", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(checked = state.autoClick && state.autoAdvance,
-                    onCheckedChange = { onChange(state.autoClick, it) },
-                    enabled = enabled && state.autoClick, modifier = Modifier.testTag("auto_advance"))
             }
             state.autoNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
         }

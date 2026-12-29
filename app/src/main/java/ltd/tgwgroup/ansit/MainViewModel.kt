@@ -50,7 +50,6 @@ internal data class MainState(
     val error: String? = null,
     val lastAnswer: String = "",
     val autoClick: Boolean = false,
-    val autoAdvance: Boolean = false,
     val autoLoading: Boolean = true,
     val autoSaving: Boolean = false,
     val autoNote: String? = null,
@@ -140,7 +139,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
                 try { AutoAnswerConfig.read(File(application.filesDir, AutoAnswerConfig.FILE_NAME)) }
                 catch (_: Exception) { AutoAnswerConfig.disabled() }
             }
-            mutable.update { it.copy(autoClick = auto.clickOptions, autoAdvance = auto.advance, autoLoading = false) }
+            mutable.update { it.copy(autoClick = auto.clickOptions, autoLoading = false) }
             refreshLastAnswer()
         }
     }
@@ -310,27 +309,22 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         } catch (_: Exception) { }
     }
 
-    fun setAutoAnswer(click: Boolean, advance: Boolean) {
+    fun setAutoAnswer(click: Boolean) {
         val current = state.value
         if (current.autoLoading || current.autoSaving) return
-        if (current.autoClick == click && current.autoAdvance == advance) return
-        mutable.update { it.copy(autoClick = click, autoAdvance = advance, autoSaving = true, autoNote = null) }
+        if (current.autoClick == click) return
+        mutable.update { it.copy(autoClick = click, autoSaving = true, autoNote = null) }
         viewModelScope.launch {
             try {
-                val config = AutoAnswerConfig(click, advance)
+                val config = AutoAnswerConfig(click)
                 withContext(Dispatchers.IO) {
                     PrivateSettings.write(File(getApplication<Application>().filesDir, AutoAnswerConfig.FILE_NAME), config.json())
                 }
-                val message = when {
-                    !config.clickOptions -> "已关闭自动点击"
-                    config.advance -> "已开启：自动点击选项，并在点击后自动拍下一题"
-                    else -> "已开启自动点击选项"
-                }
-                mutable.update { it.copy(autoClick = config.clickOptions, autoAdvance = config.advance, autoNote = message) }
+                val message = if (config.clickOptions) "已开启自动点击选项" else "已关闭自动点击"
+                mutable.update { it.copy(autoClick = config.clickOptions, autoNote = message) }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {
-                mutable.update { it.copy(autoClick = current.autoClick, autoAdvance = current.autoAdvance,
-                    autoNote = "自动答题设置保存失败，请重试") }
+                mutable.update { it.copy(autoClick = current.autoClick, autoNote = "自动点击设置保存失败，请重试") }
             } finally { mutable.update { it.copy(autoSaving = false) } }
         }
     }

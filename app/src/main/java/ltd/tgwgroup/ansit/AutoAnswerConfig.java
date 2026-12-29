@@ -3,22 +3,18 @@ package ltd.tgwgroup.ansit;
 import java.io.File;
 import org.json.JSONObject;
 
-/** Opt-in automatic clicking of objective answers; both switches default to off. */
+/** Opt-in automatic clicking of objective answers; off by default. */
 final class AutoAnswerConfig {
     static final String FILE_NAME = "auto-answer.json";
-    final boolean clickOptions, advance;
+    final boolean clickOptions;
 
-    AutoAnswerConfig(boolean clickOptions, boolean advance) {
-        this.clickOptions = clickOptions;
-        this.advance = clickOptions && advance;
-    }
-    static AutoAnswerConfig disabled() { return new AutoAnswerConfig(false, false); }
+    AutoAnswerConfig(boolean clickOptions) { this.clickOptions = clickOptions; }
+    static AutoAnswerConfig disabled() { return new AutoAnswerConfig(false); }
     static AutoAnswerConfig read(File file) throws Exception {
         if (!file.isFile()) return disabled();
         JSONObject json = PrivateSettings.read(file, 1024);
-        return new AutoAnswerConfig(json.optBoolean("clickOptions", false), json.optBoolean("advance", false));
+        // Older builds stored an "advance" flag for the removed auto-next; it is ignored now.
+        return new AutoAnswerConfig(json.optBoolean("clickOptions", false));
     }
-    JSONObject json() throws Exception {
-        return new JSONObject().put("clickOptions", clickOptions).put("advance", advance);
-    }
+    JSONObject json() throws Exception { return new JSONObject().put("clickOptions", clickOptions); }
 }

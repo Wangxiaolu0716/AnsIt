@@ -465,7 +465,6 @@ public final class RootMain {
         api.tapGuide = auto.clickOptions;
         pendingTask = worker.submit(() -> {
             Bitmap bitmap = null;
-            boolean autoNext = false;
             try {
                 ApiConfig config = ApiConfig.read(new java.io.File(CONFIG_DIR, ApiConfig.FILE_NAME));
                 SearchConfig search;
@@ -505,8 +504,7 @@ public final class RootMain {
                     }
                 }
                 if (!taps.isEmpty()) {
-                    boolean tapped = performTaps(request, taps, bitmap.getWidth(), bitmap.getHeight());
-                    autoNext = tapped && auto.advance;
+                    performTaps(request, taps, bitmap.getWidth(), bitmap.getHeight());
                 }
             } catch (LlmCall.ContextFull full) {
                 synchronized (RootMain.class) {
@@ -530,7 +528,6 @@ public final class RootMain {
             } finally {
                 if (bitmap != null) bitmap.recycle();
                 synchronized (RootMain.class) { if (pendingCall == api) { pendingCall = null; pendingTask = null; } }
-                if (autoNext) scheduleAutoAdvance(request);
             }
         });
     }
@@ -560,22 +557,6 @@ public final class RootMain {
             try { Thread.sleep(350); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); break; }
         }
         return any;
-    }
-
-    /** After a successful click, wait for the page to settle and answer the next screen. */
-    private static void scheduleAutoAdvance(long request) {
-        try {
-            monitor.schedule(() -> {
-                try {
-                    synchronized (RootMain.class) {
-                        if (!active || stopping || generation.get() != request || pendingTask != null) return;
-                        AutoAnswerConfig auto = autoConfig();
-                        if (!auto.clickOptions || !auto.advance || !triggerReady()) return;
-                        enqueueNext(false);
-                    }
-                } catch (Throwable failure) { failure.printStackTrace(System.out); }
-            }, 1500, TimeUnit.MILLISECONDS);
-        } catch (Exception unavailable) { }
     }
 
     private static Object call(Object receiver, String name, Class<?>[] signature, Object... args) throws Exception {

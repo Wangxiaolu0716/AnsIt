@@ -94,19 +94,13 @@ class MainScreenTest {
         compose.runOnIdle { assertEquals(1, copies); assertEquals(1, shares) }
     }
 
-    @Test fun autoAnswerSwitchesReportTheSelectedCombination() {
+    @Test fun autoAnswerSwitchReportsTheNewValue() {
         var calls = 0
-        val state = mutableStateOf(status(true).copy(autoLoading = false))
-        compose.setContent { AnsItTheme { AnsItContent(state.value,
-            onAutoAnswer = { click, advance -> calls++; state.value = state.value.copy(autoClick = click, autoAdvance = advance) }) } }
+        var click = false
+        compose.setContent { AnsItTheme { AnsItContent(status(true).copy(autoLoading = false),
+            onAutoAnswer = { value -> calls++; click = value }) } }
         compose.onNodeWithTag("auto_click").performScrollTo().performClick()
-        compose.runOnIdle {
-            assertEquals(1, calls); assertEquals(true, state.value.autoClick); assertEquals(false, state.value.autoAdvance)
-        }
-        compose.onNodeWithTag("auto_advance").performScrollTo().performClick()
-        compose.runOnIdle {
-            assertEquals(2, calls); assertEquals(true, state.value.autoAdvance)
-        }
+        compose.runOnIdle { assertEquals(1, calls); assertEquals(true, click) }
     }
 
     private fun render(name: String, tag: String = "main_screen") {

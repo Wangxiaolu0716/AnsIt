@@ -10,21 +10,19 @@ import static org.junit.Assert.*;
 public class AutoAnswerConfigTest {
     @Rule public TemporaryFolder temporary = new TemporaryFolder();
 
-    @Test public void aloneClickingIsAllowedAndAdvanceNeedsClicking() {
-        AutoAnswerConfig config = new AutoAnswerConfig(true, true);
-        assertTrue(config.clickOptions);
-        assertTrue(config.advance);
-        assertFalse(new AutoAnswerConfig(false, true).advance);
+    @Test public void defaultsOffAndRoundTrips() throws Exception {
+        assertFalse(AutoAnswerConfig.read(temporary.getRoot().toPath().resolve("missing").toFile()).clickOptions);
+        var file = temporary.newFile();
+        Files.write(file.toPath(), new AutoAnswerConfig(true).json().toString().getBytes(StandardCharsets.UTF_8));
+        assertTrue(AutoAnswerConfig.read(file).clickOptions);
         assertFalse(AutoAnswerConfig.disabled().clickOptions);
     }
 
-    @Test public void missingFileDefaultsOffAndSavedValuesRoundTrip() throws Exception {
-        assertFalse(AutoAnswerConfig.read(temporary.getRoot().toPath().resolve("missing").toFile()).clickOptions);
+    @Test public void legacyAdvanceFieldIsIgnoredAfterRemoval() throws Exception {
         var file = temporary.newFile();
-        AutoAnswerConfig config = new AutoAnswerConfig(true, true);
-        Files.write(file.toPath(), config.json().toString().getBytes(StandardCharsets.UTF_8));
+        Files.write(file.toPath(), "{\"clickOptions\":true,\"advance\":true}".getBytes(StandardCharsets.UTF_8));
         AutoAnswerConfig read = AutoAnswerConfig.read(file);
         assertTrue(read.clickOptions);
-        assertTrue(read.advance);
+        assertFalse(read.json().has("advance"));
     }
 }
